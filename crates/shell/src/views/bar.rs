@@ -4,7 +4,7 @@ use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
@@ -161,11 +161,11 @@ pub fn percent(v: f32) -> String {
 }
 pub fn cpu_load_color(v: f32) -> Color {
     if v >= 0.80 {
-        Color::rgb(0xF87171)
+        rgb(0xF87171)
     } else if v >= 0.50 {
-        Color::rgb(0xFBBF24)
+        rgb(0xFBBF24)
     } else {
-        Color::rgb(0x34D399)
+        rgb(0x34D399)
     }
 }
 pub fn load_color(c: &Palette, v: f32) -> Color {
