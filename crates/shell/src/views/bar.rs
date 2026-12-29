@@ -481,13 +481,7 @@ fn antigravity_limit(st: &State) -> Option<(&smooth_core::usage::Plan, smooth_co
     st.accounts
         .iter()
         .find(|p| p.name.to_ascii_lowercase().contains("antigravity") || p.maker.to_ascii_lowercase().contains("antigravity"))
-        .or_else(|| {
-            if !st.cfg.ai.claude && !st.cfg.ai.codex {
-                st.accounts.first()
-            } else {
-                None
-            }
-        })
+        .or_else(|| if !st.cfg.ai.claude && !st.cfg.ai.codex { st.accounts.first() } else { None })
         .and_then(|p| Some((p, p.main(st.cfg.ai.number, now)?)))
 }
 
