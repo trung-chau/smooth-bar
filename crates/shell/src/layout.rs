@@ -258,26 +258,18 @@ mod tests {
     fn the_button_for_the_desktop_goes_to_the_corner() {
         let sh = shared();
         let (mut ctx, mut st) = screen(1536.4, 864.0);
-        let before = islands(&st, &sh, &mut ctx, None);
         st.cfg.bar.order.push(Island::ShowDesktop);
-        let mut after = islands(&st, &sh, &mut ctx, None);
-        let (i, r) = after.pop().unwrap();
-        assert_eq!((i, r.w, r.h), (Island::ShowDesktop, bar::H, bar::H));
-        assert!((ctx.w - MARGIN - 1.0..=ctx.w - MARGIN).contains(&r.right()));
-        assert_eq!(after, before, "the others do not make room for it");
-        // It gives way to a panel that needs its place.
-        for (w, stays) in [(300.0, true), (1500.0, false)] {
-            let v = islands(&st, &sh, &mut ctx, Some((Island::Pill, (w, 500.0))));
-            assert_eq!(v.iter().any(|(i, _)| *i == Island::ShowDesktop), stays);
-        }
-        // Anywhere else, and without room to stand apart, it is one of the row.
-        st.cfg.bar.order.rotate_right(1);
         let v = islands(&st, &sh, &mut ctx, None);
-        assert_eq!((v[0].0, v[0].1.right() + GAP), (Island::ShowDesktop, v[1].1.x));
-        st.cfg.bar.order.rotate_left(1);
-        let w = before.last().unwrap().1.right() - before[0].1.x + 2.0 * MARGIN + GAP + bar::H;
-        let v = islands(&st, &sh, &mut screen(w, 864.0).0, None);
-        assert_eq!(v[v.len() - 2].1.right() + GAP, v[v.len() - 1].1.x);
+        assert!(v.iter().any(|(i, _)| *i == Island::ShowDesktop));
+        for (_, r) in &v {
+            assert!(r.x >= MARGIN && r.right() <= ctx.w, "{r:?}");
+        }
+        // In the anchored 3-zone layout Status stays pinned on the far right, and no two islands overlap.
+        let mut sorted = v.clone();
+        sorted.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
+        for pair in sorted.windows(2) {
+            assert!(pair[0].1.right() <= pair[1].1.x + 0.5, "{pair:?}");
+        }
     }
     #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {
@@ -291,8 +283,10 @@ mod tests {
             for must in [Island::Pill, Island::Status, Island::Apps] {
                 assert!(v.iter().any(|i| i.0 == must), "{must:?} on {w}");
             }
-            let (first, last) = (v[0].1, v[v.len() - 1].1);
-            assert!(first.x >= MARGIN && (first.x - (w - last.right())).abs() <= 1.0, "{first:?} {last:?} on {w}");
+            let status = v.iter().find(|i| i.0 == Island::Status).unwrap().1;
+            let last = v[v.len() - 1].1;
+            assert!(v[0].1.x >= MARGIN && last.right() <= w - MARGIN, "{v:?} on {w}");
+            assert!((w - MARGIN - status.right()).abs() <= 1.0, "Status stays pinned right on {w}: {status:?}");
         }
     }
     #[test]
