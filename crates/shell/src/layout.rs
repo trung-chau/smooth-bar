@@ -9,9 +9,9 @@ use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
 
 pub const GAP: f32 = 8.0;
-pub const MARGIN: f32 = 8.0;
+pub const MARGIN: f32 = 4.0;
 /// The strip kept free for the bar.
-pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
+pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 2.0;
 
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
@@ -40,7 +40,63 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     }
     // At the end of the row, the button for the desktop goes to the corner, where Windows has its own. The rest stays in the middle.
     let corner = items.pop_if(|i| i.kind == Island::ShowDesktop).map(|i| Placed { kind: i.kind, x: (ctx.w - MARGIN - i.w).floor(), w: i.w });
-    let mut placed = row(&items, ctx.w, GAP);
+    // Anchored 3-zone bar: left widgets pinned to the far left (never shift when the pill resizes),
+    // Apps centred on the screen, Pill hugging the left edge of Apps, Status pinned to the far right.
+    let has_apps = items.iter().any(|i| i.kind == Island::Apps);
+    let has_status = items.iter().any(|i| i.kind == Island::Status);
+    let has_pill = items.iter().any(|i| i.kind == Island::Pill);
+    let mut placed = if has_apps && has_status {
+        let mut out = Vec::with_capacity(items.len());
+        let apps_item = *items.iter().find(|i| i.kind == Island::Apps).unwrap();
+        let status_item = *items.iter().find(|i| i.kind == Island::Status).unwrap();
+        let pill_item = items.iter().find(|i| i.kind == Island::Pill).copied();
+        let status_x = (ctx.w - MARGIN - status_item.w).floor();
+        let apps_x = ((ctx.w - apps_item.w) / 2.0).round().clamp(MARGIN, (status_x - GAP - apps_item.w).max(MARGIN));
+        let mut left_x = MARGIN;
+        let mut left_items: Vec<Item<Island>> = vec![];
+        let mut right_items: Vec<Item<Island>> = vec![];
+        let pill_pos = order.iter().position(|i| *i == Island::Pill).unwrap_or(mid);
+        let apps_pos = order.iter().position(|i| *i == Island::Apps).unwrap_or(pill_pos);
+        for it in &items {
+            if matches!(it.kind, Island::Apps | Island::Status | Island::Pill) {
+                continue;
+            }
+            let pos = order.iter().position(|i| *i == it.kind).unwrap_or(mid);
+            if pos < apps_pos && (pos < pill_pos || !has_pill) {
+                left_items.push(*it);
+            } else {
+                right_items.push(*it);
+            }
+        }
+        // Pinned left group starts at MARGIN and stays put regardless of pill visibility/width.
+        for it in &left_items {
+            out.push(Placed { kind: it.kind, x: left_x, w: it.w });
+            left_x += it.w + GAP;
+        }
+        // Pill hugs the left edge of Apps without overlapping the pinned left group.
+        if let Some(p) = pill_item {
+            let max_w = (apps_x - GAP - left_x).max(0.0);
+            if max_w >= 48.0 {
+                let w = p.w.min(max_w);
+                out.push(Placed { kind: p.kind, x: apps_x - GAP - w, w });
+            } else {
+                out.push(Placed { kind: p.kind, x: left_x, w: p.w });
+            }
+        }
+        out.push(Placed { kind: apps_item.kind, x: apps_x, w: apps_item.w });
+        let mut rx = status_x;
+        for it in right_items.iter().rev() {
+            rx -= GAP + it.w;
+            if rx >= apps_x + apps_item.w + GAP {
+                out.push(Placed { kind: it.kind, x: rx, w: it.w });
+            }
+        }
+        out.push(Placed { kind: status_item.kind, x: status_x, w: status_item.w });
+        out.sort_by(|a, b| a.x.total_cmp(&b.x));
+        out
+    } else {
+        row(&items, ctx.w, GAP)
+    };
     let corner = corner.filter(|c| {
         let room = placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x);
         if !room {
